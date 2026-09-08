@@ -25,8 +25,8 @@ function createPrismaClient(): PrismaClient {
         rejectUnauthorized: true,
       },
       connectionLimit: 15,
-      connectTimeout: 5000,
-      acquireTimeout: 5000,
+      connectTimeout: 15000,
+      acquireTimeout: 15000,
       idleTimeout: 60000,
       keepAliveDelay: 10000,
     };
