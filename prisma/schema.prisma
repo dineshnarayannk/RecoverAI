@@ -1,0 +1,165 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// --------------------------------------------------------
+// ENUMS
+// --------------------------------------------------------
+
+enum PaymentStatus {
+  SUCCESS
+  FAILED
+  PENDING
+  REFUNDED
+}
+
+enum RecoveryLevel {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum RecoveryCaseStatus {
+  OPEN
+  IN_PROGRESS
+  RECOVERED
+  FAILED
+  ESCALATED
+}
+
+enum RecommendedAction {
+  CREATE_PAYMENT_LINK
+  SEND_REMINDER
+  HUMAN_REVIEW
+  RETRY_PAYMENT
+}
+
+enum RecoveryActionType {
+  PAYMENT_LINK
+  SMS_REMINDER
+  EMAIL_REMINDER
+  MANUAL_CALL
+}
+
+enum RecoveryActionStatus {
+  PENDING
+  EXECUTED
+  COMPLETED
+  FAILED
+}
+
+// --------------------------------------------------------
+// MODELS
+// --------------------------------------------------------
+
+model User {
+  id           String     @id @default(cuid())
+  name         String
+  email        String     @unique
+  passwordHash String
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  customers    Customer[]
+
+  @@map("users")
+}
+
+model Customer {
+  id        String    @id @default(cuid())
+  userId    String
+  name      String
+  email     String?
+  phone     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments  Payment[]
+
+  @@index([userId])
+  @@index([email])
+  @@map("customers")
+}
+
+model Payment {
+  id                String         @id @default(cuid())
+  customerId        String
+  amount            Decimal        @db.Decimal(10, 2)
+  currency          String         @default("INR")
+  status            PaymentStatus
+  externalPaymentId String?
+  paymentMethod     String?
+  failureReason     String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  customer          Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  recoveryCase      RecoveryCase?
+
+  @@index([customerId])
+  @@index([status])
+  @@map("payments")
+}
+
+model RecoveryCase {
+  id                String             @id @default(cuid())
+  paymentId         String             @unique
+  recoveryScore     Int
+  recoveryLevel     RecoveryLevel
+  status            RecoveryCaseStatus
+  recommendedAction RecommendedAction
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  payment           Payment            @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  aiDecisions       AIDecision[]
+  recoveryActions   RecoveryAction[]
+
+  @@index([recoveryLevel])
+  @@index([status])
+  @@map("recovery_cases")
+}
+
+model AIDecision {
+  id                String            @id @default(cuid())
+  recoveryCaseId    String
+  recommendedAction RecommendedAction
+  recommendedTiming String
+  confidence        Float
+  reasoning         String            @db.Text
+  generatedMessage  String?           @db.Text
+  createdAt         DateTime          @default(now())
+  recoveryCase      RecoveryCase      @relation(fields: [recoveryCaseId], references: [id], onDelete: Cascade)
+
+  @@index([recoveryCaseId])
+  @@map("ai_decisions")
+}
+
+model RecoveryAction {
+  id             String               @id @default(cuid())
+  recoveryCaseId String
+  actionType     RecoveryActionType
+  status         RecoveryActionStatus @default(PENDING)
+  paymentLinkId  String?
+  paymentLinkUrl String?
+  executedAt     DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  recoveryCase   RecoveryCase         @relation(fields: [recoveryCaseId], references: [id], onDelete: Cascade)
+
+  @@index([recoveryCaseId])
+  @@index([status])
+  @@map("recovery_actions")
+}
+
+model WebhookEvent {
+  id              String   @id @default(cuid())
+  externalEventId String?  @unique
+  eventType       String
+  processed       Boolean  @default(false)
+  receivedAt      DateTime @default(now())
+
+  @@map("webhook_events")
+}
